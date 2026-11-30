@@ -18,14 +18,22 @@ async function pdfjs() {
   lib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.4.168/build/pdf.worker.min.mjs';
   return lib;
 }
+const N_EXC = { 27: 22795, 28: 22796 };
+export let sinDoc = [];
 export async function feed(sections = [2, 7], n = 40, since = '2026-08-01') {
-  const out = [];
+  const out = []; sinDoc = [];
   for (const s of sections) {
     const t = await fetch(FEED + s + '/' + n, { cache: 'no-store' }).then(r => r.text());
     const j = JSON.parse(decodeURIComponent(escape(atob(t.trim()))));
     (j.messageData || []).forEach(x => {
-      if (x.docId && /normativa|calendari|reglament/i.test(x.title || '') && String(x.datePublished || '') >= since)
-        out.push({ id: String(x.docId), title: String(x.title).trim(), ts: String(x.datePublished), date: String(x.datePublished).slice(0, 10), sec: s === 7 ? 'Màsters' : 'Natació' });
+      const title = String(x.title || '').trim(), ts = String(x.datePublished || ''), sec = s === 7 ? 'Màsters' : 'Natació';
+      if (!/normativ|calendari|reglament/i.test(title) || ts < since) return;
+      const it = id => out.push({ id: String(id), title, ts, date: ts.slice(0, 10), sec });
+      if (x.docId) { it(x.docId); return; }
+      // Sin docId (p. ej. «NORMATIVES NAT. - ACT. Normatives 16 i 17»): en Natació, la normativa NN es el fichero 22510+NN (N27/N28 aparte)
+      const nums = s === 2 && /normatives?/i.test(title) ? (title.replace(/^.*?normatives?\s*/i, '').match(/\b\d{1,2}\b/g) || []) : [];
+      if (nums.length) nums.forEach(n => it(N_EXC[+n] || 22510 + (+n)));
+      else sinDoc.push({ title, date: ts.slice(0, 10), sec });
     });
   }
   const seen = {};
@@ -68,7 +76,7 @@ export async function check(opts = {}) {
     r.cambiadas.push(Object.assign({}, it, { added: d.added.slice(0, 40), removed: d.removed.slice(0, 40) }));
   }
   window.__normdiff = r;
-  return { revisadas: r.revisadas, cambiadas: r.cambiadas.map(c => ({ id: c.id, date: c.date, title: c.title, añadidas: c.added.length, eliminadas: c.removed.length })), baseline: r.baseline.length, sinCambiosTexto: r.sinCambiosTexto.map(x => x.id + ' ' + x.date) };
+  return { sinDocumento: sinDoc.map(x => x.date + ' ' + x.title), revisadas: r.revisadas, cambiadas: r.cambiadas.map(c => ({ id: c.id, date: c.date, title: c.title, añadidas: c.added.length, eliminadas: c.removed.length })), baseline: r.baseline.length, sinCambiosTexto: r.sinCambiosTexto.map(x => x.id + ' ' + x.date) };
 }
 /* Informe de una normativa cambiada, en trozos legibles */
 export function report(id) {
