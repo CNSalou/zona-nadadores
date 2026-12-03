@@ -1,4 +1,12 @@
 {
   "nota": "Resúmenes breves de los cambios de cada normativa FCN, por id de documento y fecha de publicación. Los escribe la tarea diaria «Resumir cambios de normativas FCN».",
-  "cambios": {}
+  "cambios": {
+    "22507": [
+      {
+        "fecha": "2026-12-01",
+        "titulo": "CALENDARI NAT. - ACT. Calendari competicions i seus FCN prov.",
+        "resumen": "El Trofeu Josep Tresserras (CN Banyoles, 25 m) pasa del 06/02 al 30/01/2027. El resto solo añade las etiquetas WA/EA a los trofeos internacionales; sin otros cambios de fechas ni sedes."
+      }
+    ]
+  }
 }
