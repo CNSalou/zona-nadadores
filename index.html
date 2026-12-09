@@ -543,7 +543,10 @@ function stat(m){if(m.ok===undefined)return['na','Sin mínima'];if(m.ok)return['
 const daysTo=d=>Math.round((new Date(d+'T12:00:00')-new Date(TODAY+'T12:00:00'))/864e5);
 const leftTxt=n=>n<=0?'Hoy':n===1?'Mañana':'En '+n+' días';
 function nextComps(a){return D.comps.filter(c=>c.start&&c.end>=TODAY&&relevant(c,a)).sort((x,y)=>x.start.localeCompare(y.start))}
-function relevant(c,a){const k=String(c.cat||'').toLowerCase(),y=String(a.year);if(a.cat==='master')return !!c.ms;if(c.ms)return false;if(a.cat==='benjamin')return /benjam/.test(k)||k.includes(y);if(a.cat==='junior')return /j[uú]nior|absolut/.test(k)||k.includes(y);if(a.cat==='infantil')return /infantil/.test(k)||k.includes(y);return /alev/.test(k)||k.includes(y)}
+function relevant(c,a){const k=String(c.cat||'').toLowerCase(),yr=+a.year,y=String(a.year);if(a.cat==='master')return !!c.ms;if(c.ms)return false;
+ const so=k.match(/prebenjam\S*\s*\(solo (\d{4})\)/);if(so&&a.cat==='benjamin'&&yr>=2018&&+so[1]!==yr)return false;
+ const rg=k.match(/(\d{4})\s*-\s*(\d{4})/),inR=rg&&yr>=+rg[1]&&yr<=+rg[2];if(k.includes(y)||inR)return true;
+ if(a.cat==='benjamin')return yr>=2018?/prebenjam/.test(k):/benjam/.test(k.replace(/prebenjam\S*/g,''));if(a.cat==='junior')return /j[uú]nior|absolut/.test(k);if(a.cat==='infantil')return /infantil/.test(k);return /alev/.test(k)}
 function attMonth(a){const days=trainDays(a.id),now=new Date(),mk=ym(now),n=new Date(now.getFullYear(),now.getMonth()+1,0).getDate(),off=(new Date(now.getFullYear(),now.getMonth(),1).getDay()+6)%7;let s=0,t=0;for(let d=1;d<=n;d++){const k=mk+'-'+String(d).padStart(2,'0');if(isTrainDay(k,a.cat,a)&&k<=TODAY){s++;if(days[k]&&days[k].r>0)t++}}return s?Math.round(t/s*100)+'%':'—'}
 function vRes(a){
  const b=best(a);
@@ -586,7 +589,7 @@ function inscBox(c,who){
  const by={};c.insc.forEach(x=>(by[x.name]=by[x.name]||[]).push(x));const ns=Object.keys(by);
  return `<div class="insc"><details><summary>🏊 ${open?'Pruebas previstas (inscripción en curso)':'Inscritos'}: ${ns.length} nadador${ns.length===1?'':'es'} · ${c.insc.length} pruebas</summary>${ns.map(n=>`<div class="isw"><b>${esc(n)}</b> <span class="mute">· ${by[n].length}</span>${inscRows(by[n])}</div>`).join('')}</details></div>`}
 function vCal(a){
- const ms=a.cat==='master',list=D.comps.filter(c=>c.start&&!!c.ms===ms&&(c.end||c.start)>=TODAY).sort((x,y)=>x.start.localeCompare(y.start)),undated=ms?D.comps.filter(c=>c.ms&&!c.start):[];
+ const ms=a.cat==='master',list=D.comps.filter(c=>c.start&&!!c.ms===ms&&(c.end||c.start)>=TODAY&&relevant(c,a)).sort((x,y)=>x.start.localeCompare(y.start)),undated=ms?D.comps.filter(c=>c.ms&&!c.start):[];
  const lig=D.ligas.filter(l=>a.cat==='alevin'?/Alev/.test(l.cat):a.cat==='infantil'?/Infantil/.test(l.cat):false).filter(l=>(l.end||l.start)>=TODAY);
  const nx=nextComps(a)[0],me=S.user.role==='athlete';let cd='';
   if(nx){const n=daysTo(nx.start),on=n<=0;cd=`<div class="card cd" style="margin-bottom:12px"><div class="num">${on?'¡Hoy!':n}${on?'':`<small>${n===1?'día':'días'}</small>`}</div><div><div class="mute">${on?(me?'Estás compitiendo':'Compite hoy'):(me?'Faltan para tu próxima competición':'Faltan para su próxima competición')}</div><b>${esc(nx.name)}</b><div class="mute">${nx.end&&nx.end!==nx.start?fd(nx.start)+' – '+fd(nx.end):fd(nx.start)}${nx.venue?' · '+esc(nx.venue):''}${nx.pool?' · '+esc(nx.pool):''}</div>${nx.iclose&&nx.iclose>=TODAY?`<div style="margin-top:4px;font-weight:600">⏳ La inscripción cierra ${daysTo(nx.iclose)<=0?'hoy':daysTo(nx.iclose)===1?'mañana':'en '+daysTo(nx.iclose)+' días'} (${fd(nx.iclose)})</div>`:''}</div></div>`}
