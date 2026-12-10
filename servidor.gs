@@ -28,7 +28,7 @@ const BASE = {"M|25|50L":19.9,"M|50|50L":20.91,"M|25|100L":44.84,"M|50|100L":46.
  * ========================================================================= */
 
 // La app (GitHub Pages) llama aquí con POST {fn, args}. Respuesta: {ok:true, data} o {ok:false, error}.
-const API = { login: login, getData: getData, saveTrain: saveTrain, saveAtt: saveAtt, saveEval: saveEval, delEval: delEval, getProg: getProg, getHist: getHist };
+const API = { login: login, getData: getData, saveTrain: saveTrain, saveAtt: saveAtt, saveEval: saveEval, delEval: delEval, getProg: getProg, getHist: getHist, getBD: getBD, getBDSes: getBDSes };
 
 function doPost(e) {
   let out;
@@ -138,7 +138,7 @@ function generarUsuarios(silencio) {
 
 function abrirDatos() { avisar('Hoja de datos de la web:\n' + dataSS().getUrl()); }
 
-function limpiarCache() { CacheService.getScriptCache().remove('D'); avisar('Listo: la web leerá el Excel de nuevo en la próxima visita.'); }
+function limpiarCache() { CacheService.getScriptCache().removeAll(['D', 'BDIDX_n']); avisar('Listo: la web leerá el Excel de nuevo en la próxima visita.'); }
 
 function avisar(msg) {
   try { SpreadsheetApp.getUi().alert(msg); } catch (e) { Logger.log(msg); }
@@ -495,6 +495,40 @@ function getProg(token, tab, rows) {
   const merges = r2.getMergedRanges().map(m => [m.getRow() - 1, m.getColumn() - 1, m.getNumRows(), m.getNumColumns()]);
   const widths = []; for (let c = 1; c <= nc; c++) widths.push(sh.getColumnWidth(c));
   return { tabs: sheets.map(s => s.getName()), tab: sh.getName(), gid: sh.getSheetId(), vals: cut(disp), bg: bg, fc: fc, b: b, al: al, merges: merges, widths: widths };
+}
+
+/* Base de datos de entrenamientos antiguos (pestaña «BD Sesiones» del archivo de programación). Solo entrenador.
+   getBD: índice sin el texto del entreno; getBDSes: entreno completo de una sesión. */
+const T_BD = 'BD Sesiones';
+function bdSheet() { const sh = SpreadsheetApp.openById(CFG.PROG_ID).getSheetByName(T_BD); if (!sh) throw new Error('No encuentro la pestaña «' + T_BD + '» en la programación.'); return sh; }
+function getBD(token) {
+  auth(token, true);
+  const c = CacheService.getScriptCache(), k = 'BDIDX';
+  const hit = cacheGetBig(c, k); if (hit) return hit;
+  const sh = bdSheet(), n = sh.getLastRow();
+  if (n < 2) return { rows: [] };
+  const v = sh.getRange(2, 1, n - 1, 19).getDisplayValues();
+  const rows = v.filter(r => r[0]).map(r => [r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8], r[9], r[10], r[11], r[12], r[13], r[14], r[15], r[16], r[18]]);
+  const out = { rows: rows };
+  cachePutBig(c, k, out, 3600);
+  return out;
+}
+function getBDSes(token, id) {
+  auth(token, true);
+  const sh = bdSheet(), n = sh.getLastRow();
+  const ids = sh.getRange(2, 1, Math.max(1, n - 1), 1).getDisplayValues();
+  const i = ids.findIndex(r => r[0] === String(id));
+  if (i < 0) throw new Error('Sesión no encontrada');
+  return { id: String(id), txt: sh.getRange(i + 2, 18).getDisplayValue() };
+}
+// La caché de Apps Script admite 100 KB por clave: se guarda en trozos
+function cachePutBig(c, k, obj, secs) {
+  try { const s = JSON.stringify(obj), parts = []; for (let i = 0; i < s.length; i += 90000) parts.push(s.slice(i, i + 90000));
+    const m = {}; parts.forEach((p, i) => m[k + '_' + i] = p); m[k + '_n'] = String(parts.length); c.putAll(m, secs); } catch (e) {}
+}
+function cacheGetBig(c, k) {
+  try { const n = +c.get(k + '_n'); if (!n) return null; const ks = []; for (let i = 0; i < n; i++) ks.push(k + '_' + i);
+    const m = c.getAll(ks); let s = ''; for (const x of ks) { if (m[x] == null) return null; s += m[x]; } return JSON.parse(s); } catch (e) { return null; }
 }
 
 /* =========================================================================

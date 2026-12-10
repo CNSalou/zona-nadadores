@@ -88,6 +88,10 @@ td.r,th.r{text-align:right}
 .tl .it{position:relative}
 .tl .it::before{content:"";position:absolute;left:-22px;top:6px;width:11px;height:11px;border-radius:50%;background:var(--accent)}
 .tl .it.past::before{background:var(--mute)}
+.ptabs{display:flex;gap:6px;flex-wrap:wrap}.ptabs button{border:1px solid var(--line);background:transparent;border-radius:999px;padding:6px 12px;font-weight:600}.ptabs button.on{background:var(--accent);color:var(--accent-ink);border-color:transparent}
+.bdf{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
+.alist .bdh{display:block;width:100%;cursor:pointer;border:0;padding:0;background:none;text-align:left;font:inherit;color:inherit}.bdh:focus-visible{outline:3px solid var(--accent)}
+.bdt{white-space:pre-wrap;font-family:inherit;font-size:14px;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px;margin:6px 0 0;max-height:60vh;overflow:auto}
 .tl .it.cc{border-radius:8px;padding:8px 10px 8px 12px;background:linear-gradient(rgb(var(--rgb)),rgb(var(--rgb))) left/4px 100% no-repeat,rgba(var(--rgb),.13)}
 .tl .it.cc::before{background:rgb(var(--rgb))}
 .tl .it.mc{border-radius:8px;padding:8px 10px 8px 12px;background:var(--stripe) left/4px 100% no-repeat}
@@ -742,6 +746,8 @@ function loadChart(days){
 
 /* ---------- programación (entrenador, solo lectura) ---------- */
 const PROG_ID='11XhbiyIoxIy-zU0B29RDvOIw7tru7JI_rH3_FIe_wIk';
+const progTabs=()=>`<div class="ptabs" role="tablist"><button role="tab" class="${S.ptab!=='bd'?'on':''}" aria-selected="${S.ptab!=='bd'}" data-pt="prog">🗓️ Programación 26-27</button><button role="tab" class="${S.ptab==='bd'?'on':''}" aria-selected="${S.ptab==='bd'}" data-pt="bd">📚 Entrenos de referencia</button></div>`;
+function progWire(){document.querySelectorAll('[data-pt]').forEach(b=>b.onclick=()=>{S.ptab=b.dataset.pt==='bd'?'bd':'';vProg()})}
 let PG={tab:LS.get('cnsalou_ptab',''),tabs:[],g:null,msg:'',busy:false};
 async function pLoad(){
  PG.busy=true;PG.msg='Cargando el archivo…';vProg();
@@ -756,14 +762,54 @@ function sheetHtml(G){
   const al=String(g('al')).toLowerCase().replace('general-','');
   h+=`<td${sp?` rowspan="${sp[0]}" colspan="${sp[1]}"`:''} style="background:${g('bg')||'#fff'};color:${g('fc')||'#222'};${g('b')?'font-weight:700;':''}${al&&al!=='general'?'text-align:'+al:''}">${esc(V[i][j]||'')}</td>`}h+='</tr>'}
  return h+'</tbody></table>'}
+/* ---------- entrenos de referencia (BD Sesiones: entrenos antiguos de alevín e infantil) ---------- */
+let BD={rows:null,msg:'',busy:false,f:{cat:'',temp:'',cont:'',sem:'',q:'',mmin:'',mmax:''},n:30,open:{},txt:{}};
+const BDC={id:0,temp:1,cat:2,ciclo:3,sem:4,dia:5,sub:6,m:7,nser:8,cp:9,cs:10,cpct:11,int:12,est:13,mat:14,seco:15,plan:16,src:17};
+async function bdLoad(){BD.busy=true;BD.msg='Cargando los entrenos de referencia…';vProg();
+ try{const r=await api('getBD',TOKEN);BD.rows=r.rows||[];BD.msg=''}catch(e){BD.msg='No se han podido cargar: '+e.message}
+ BD.busy=false;if(S.user&&S.tab==='prog')vProg()}
+async function bdSes(id){if(BD.txt[id])return;BD.txt[id]='…';vProg();
+ try{const r=await api('getBDSes',TOKEN,id);BD.txt[id]=r.txt||'(vacío)'}catch(e){BD.txt[id]='No se ha podido cargar: '+e.message}
+ if(S.tab==='prog')vProg()}
+const bdNum=x=>+String(x||'').replace(/\./g,'').replace(',','.')||0;
+function bdList(){const f=BD.f,q=nn(f.q||'').trim();
+ return BD.rows.filter(r=>(!f.cat||r[BDC.cat]===f.cat)&&(!f.temp||r[BDC.temp]===f.temp)&&(!f.cont||r[BDC.cp]===f.cont||String(r[BDC.cs]).split(/,\s*/).includes(f.cont))
+  &&(!f.sem||String(+r[BDC.sem])===String(+f.sem))&&(!f.mmin||bdNum(r[BDC.m])>=+f.mmin)&&(!f.mmax||bdNum(r[BDC.m])<=+f.mmax)
+  &&(!q||nn(r.join(' ')+' '+(BD.txt[r[0]]||'')).includes(q)))}
+function vBD(){
+ if(!BD.rows&&!BD.busy&&!BD.msg){bdLoad();return ''}
+ if(!BD.rows)return `<div class="mute" role="status">${esc(BD.msg)}</div>`;
+ const uniq=i=>[...new Set(BD.rows.map(r=>r[i]).filter(Boolean))].sort();
+ const conts=[...new Set(BD.rows.flatMap(r=>[r[BDC.cp]].concat(String(r[BDC.cs]).split(/,\s*/))).filter(Boolean))].sort();
+ const L=bdList(),f=BD.f,sel=(id,lab,opts,v)=>`<label for="${id}">${lab}<select id="${id}"><option value="">Todas</option>${opts.map(o=>`<option ${o===v?'selected':''}>${esc(o)}</option>`).join('')}</select></label>`;
+ const wk=(()=>{const d=new Date(TODAY+'T12:00:00');d.setDate(d.getDate()+3-(d.getDay()+6)%7);const y=new Date(d.getFullYear(),0,4);return 1+Math.round(((d-y)/864e5-3+(y.getDay()+6)%7)/7)})();
+ return `<p class="mute" style="margin:0">${BD.rows.length} sesiones completas de tus programaciones antiguas (alevín e infantil). Clasificación automática, aproximada. Toca una sesión para ver el entreno completo.</p>
+ <div class="bdf">${sel('bc','Categoría',uniq(BDC.cat),f.cat)}${sel('bt','Temporada',uniq(BDC.temp),f.temp)}${sel('bo','Contenido',conts,f.cont)}
+  <label for="bs">Semana<input id="bs" type="number" min="1" max="53" value="${esc(f.sem)}" placeholder="p. ej. ${wk}"></label>
+  <label for="bm1">Metros desde<input id="bm1" type="number" step="100" value="${esc(f.mmin)}"></label><label for="bm2">hasta<input id="bm2" type="number" step="100" value="${esc(f.mmax)}"></label>
+  <label for="bq" style="grid-column:1/-1">Buscar texto<input id="bq" type="search" value="${esc(f.q)}" placeholder="p. ej. virajes, aletas, 200 estilos…"></label></div>
+ <div class="row"><b>${L.length} sesiones</b><button class="btn ghost" id="bw">Esta semana (S${wk})</button><button class="btn ghost" id="bx">Quitar filtros</button></div>
+ <div class="alist">${L.slice(0,BD.n).map(r=>{const id=r[0],op=BD.open[id];return `<div class="nfi bds" style="display:block"><button class="bdh" data-bd="${esc(id)}" aria-expanded="${!!op}"><b>${esc(r[BDC.cat])} ${esc(r[BDC.temp])}${r[BDC.ciclo]?' · '+esc(r[BDC.ciclo]):''} · S${esc(r[BDC.sem])} · ${esc(r[BDC.dia])}${r[BDC.sub]?' · '+esc(r[BDC.sub]):''}</b> <span class="pill na">${esc(r[BDC.m])} m</span>
+  <br><span class="mute">${esc(r[BDC.cp])}${r[BDC.cs]?' + '+esc(r[BDC.cs]):''}${r[BDC.int]?' · '+esc(r[BDC.int]):''}${r[BDC.est]?' · '+esc(r[BDC.est]):''}${r[BDC.mat]?' · 🧰 '+esc(r[BDC.mat]):''}${r[BDC.seco]==='Sí'?' · seco':''}</span></button>
+  ${op?`<div class="mute" style="font-size:12px;margin-top:4px">${esc(r[BDC.src])}${r[BDC.plan]?' · Planificación: '+esc(r[BDC.plan]):''}</div><pre class="bdt">${esc(BD.txt[id]||'…')}</pre>`:''}</div>`}).join('')}</div>
+ ${L.length>BD.n?`<button class="btn ghost" id="bmore">Ver más (${L.length-BD.n} restantes)</button>`:''}`}
+function bdWire(){const up=(k,v)=>{BD.f[k]=v;BD.n=30;vProg()};
+ [['bc','cat'],['bt','temp'],['bo','cont']].forEach(([i,k])=>{const e=$('#'+i);if(e)e.onchange=x=>up(k,x.target.value)});
+ [['bs','sem'],['bm1','mmin'],['bm2','mmax']].forEach(([i,k])=>{const e=$('#'+i);if(e)e.onchange=x=>up(k,x.target.value)});
+ const q=$('#bq');if(q)q.onchange=x=>up('q',x.target.value);
+ const w=$('#bw');if(w)w.onclick=()=>{BD.f.sem=w.textContent.match(/S(\d+)/)[1];BD.n=30;vProg()};
+ const xx=$('#bx');if(xx)xx.onclick=()=>{BD.f={cat:'',temp:'',cont:'',sem:'',q:'',mmin:'',mmax:''};BD.n=30;vProg()};
+ const mo=$('#bmore');if(mo)mo.onclick=()=>{BD.n+=30;vProg()};
+ document.querySelectorAll('[data-bd]').forEach(b=>b.onclick=()=>{const id=b.dataset.bd;BD.open[id]=!BD.open[id];if(BD.open[id])bdSes(id);vProg()})}
 function vProg(){
+ if(S.ptab==='bd'){const sy=window.scrollY;$('#v').innerHTML=`<div class="card stack">${progTabs()}<div class="row"><h2 class="sp">Entrenos de referencia</h2><a class="btn" href="https://docs.google.com/spreadsheets/d/${PROG_ID}/edit#gid=480490" target="_blank" rel="noopener" style="text-decoration:none">Abrir buscador</a></div>${vBD()}</div>`;progWire();bdWire();window.scrollTo(0,sy);return}
  const gid=PG.g&&PG.g.gid,url=`https://docs.google.com/spreadsheets/d/${PROG_ID}/edit${gid!==undefined&&gid!==null?'#gid='+gid:''}`;
  const open=`<a class="btn" href="${url}" target="_blank" rel="noopener" style="text-decoration:none">Abrir archivo</a>`;
  if(!PG.g&&!PG.busy&&!PG.msg){pLoad();return}
- $('#v').innerHTML=`<div class="card stack"><div class="row"><h2 class="sp">Programación entrenamientos</h2>${open}</div>
+ $('#v').innerHTML=`<div class="card stack">${progTabs()}<div class="row"><h2 class="sp">Programación entrenamientos</h2>${open}</div>
  <div class="row"><label for="pt" class="row" style="flex-direction:row">Pestaña<select id="pt" style="width:auto">${(PG.tabs.length?PG.tabs:[PG.tab]).map(n=>`<option ${n===PG.tab?'selected':''}>${esc(n)}</option>`).join('')}</select></label><button class="btn ghost" id="pr">Recargar</button><span class="mute sp">Solo lectura. Para cambiar algo, abre el archivo.</span></div>
  ${PG.msg?`<div class="mute" role="status">${esc(PG.msg)}</div>`:''}${PG.g?`<div class="sheet">${sheetHtml(PG.g)}</div>`:''}</div>`;
- $('#pt').onchange=e=>{PG.tab=e.target.value;LS.set('cnsalou_ptab',PG.tab);PG.g=null;PG.msg='';pLoad()};
+ progWire();$('#pt').onchange=e=>{PG.tab=e.target.value;LS.set('cnsalou_ptab',PG.tab);PG.g=null;PG.msg='';pLoad()};
  $('#pr').onclick=()=>{PG.g=null;PG.msg='';pLoad()}}
 
 /* ---------- asistencia (entrenador) ---------- */
